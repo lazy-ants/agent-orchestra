@@ -5,10 +5,17 @@
   "license": "MIT",
   "author": "Lazy Ants",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --import tsx --test test/*.test.ts"
+    "test": "node --import tsx --test test/*.test.ts",
+    "example:triage": "tsx examples/support-triage.ts",
+    "example:research": "tsx examples/research-fanout.ts",
+    "example:copy": "tsx examples/copy-critic.ts",
+    "example:refund": "tsx examples/refund-supervisor.ts",
+    "examples": "npm run example:triage && npm run example:research && npm run example:copy && npm run example:refund"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",

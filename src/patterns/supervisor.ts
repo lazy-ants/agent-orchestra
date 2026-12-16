@@ -2,8 +2,9 @@ import { agent } from '../agent.js';
 import { linkSignals, raceAbort, throwIfAborted } from '../abort.js';
 import { Budget, meter, type BudgetLimits, type BudgetSnapshot } from '../budget.js';
 import type { Context, Step } from '../context.js';
-import { AbortedError, BudgetExceededError, errorMessage, OrchestraError, toError, type BudgetKind } from '../errors.js';
+import { AbortedError, BudgetExceededError, errorMessage, GuardrailError, OrchestraError, toError, type BudgetKind } from '../errors.js';
 import { parseJsonObject } from '../json.js';
+import type { Guardrails, Verdict } from './guardrails.js';
 
 /** A specialist the supervisor can delegate to. */
 export interface Worker {
@@ -20,6 +21,10 @@ export interface Observation {
   input: string;
   output?: string;
   error?: string;
+  /** Why a guardrail stopped this step. The planner sees it as feedback. */
+  vetoed?: string;
+  /** A guardrail rewrote the input or the output. */
+  redacted?: boolean;
 }
 
 export interface SupervisorState {
@@ -41,6 +46,8 @@ export interface SupervisorOptions {
    * `fail`: the error ends the run.
    */
   onWorkerError?: 'record' | 'fail';
+  /** Hooks that can veto or redact delegations, worker answers and the final answer. */
+  guardrails?: Guardrails;
 }
 
 export interface SupervisorResult {
@@ -78,35 +85,87 @@ export function supervisor(name: string, options: SupervisorOptions): Step<strin
         usage: budget.snapshot(),
       });
 
+      const { beforeDelegate, afterWorker, beforeFinish, onVeto = 'feedback' } = options.guardrails ?? {};
+      const stateNow = (): SupervisorState => ({ task, history, budget: budget.snapshot() });
+      const screen = async (
+        stage: string,
+        check: (() => Verdict | Promise<Verdict>) | undefined,
+        value: string,
+        meta: Record<string, unknown>,
+      ): Promise<{ value: string; redacted: boolean; vetoed?: string }> => {
+        if (!check) return { value, redacted: false };
+        const verdict = await check();
+        if (verdict.action === 'allow') return { value, redacted: false };
+        inner.tracer.event('guardrail', stage, { action: verdict.action, ...(verdict.reason ? { reason: verdict.reason } : {}), ...meta });
+        if (verdict.action === 'redact') return { value: verdict.value, redacted: true };
+        if (onVeto === 'abort') throw new GuardrailError(`${stage} vetoed: ${verdict.reason}`);
+        return { value, redacted: false, vetoed: verdict.reason };
+      };
+      const takeStep = (worker: string, input: string): Observation => {
+        const stepError = budget.stepError();
+        if (stepError) throw stepError;
+        budget.recordStep();
+        const observation: Observation = { step: history.length + 1, worker, input };
+        history.push(observation);
+        return observation;
+      };
+
       try {
         for (;;) {
           throwIfAborted(inner.signal);
           budget.check();
-          const decision = await raceAbort(link.signal, options.planner({ task, history, budget: budget.snapshot() }, inner));
+          const decision = await raceAbort(link.signal, options.planner(stateNow(), inner));
 
           if (decision.action === 'finish') {
+            const outcome = await screen('beforeFinish', beforeFinish ? () => beforeFinish(decision.output, stateNow()) : undefined, decision.output, {});
+            if (outcome.vetoed !== undefined) {
+              takeStep('(final answer)', decision.output).vetoed = outcome.vetoed;
+              continue;
+            }
             span.set({ status: 'finished', steps: history.length });
-            return result('finished', { output: decision.output });
+            return result('finished', { output: outcome.value });
           }
 
-          const stepError = budget.stepError();
-          if (stepError) throw stepError;
-          budget.recordStep();
-          const observation: Observation = { step: history.length + 1, worker: decision.worker, input: decision.input };
-          history.push(observation);
-
           const worker = Object.hasOwn(options.workers, decision.worker) ? options.workers[decision.worker] : undefined;
+          const observation = takeStep(decision.worker, decision.input);
           if (!worker) {
             observation.error = `unknown worker "${decision.worker}"; available: ${Object.keys(options.workers).join(', ')}`;
             continue;
           }
+
+          const gate = await screen(
+            'beforeDelegate',
+            beforeDelegate ? () => beforeDelegate({ worker: decision.worker, input: decision.input }, stateNow()) : undefined,
+            decision.input,
+            { worker: decision.worker },
+          );
+          if (gate.vetoed !== undefined) {
+            observation.vetoed = gate.vetoed;
+            continue;
+          }
+          if (gate.redacted) {
+            observation.input = gate.value;
+            observation.redacted = true;
+          }
+
           try {
-            observation.output = await raceAbort(
+            const output = await raceAbort(
               link.signal,
-              inner.tracer.span('step', `${name}/${decision.worker}`, () => worker.run(decision.input, inner), { step: observation.step }),
+              inner.tracer.span('step', `${name}/${decision.worker}`, () => worker.run(gate.value, inner), { step: observation.step }),
             );
+            const answer = await screen(
+              'afterWorker',
+              afterWorker ? () => afterWorker({ worker: decision.worker, input: gate.value, output }, stateNow()) : undefined,
+              output,
+              { worker: decision.worker },
+            );
+            if (answer.vetoed !== undefined) observation.vetoed = answer.vetoed;
+            else {
+              observation.output = answer.value;
+              if (answer.redacted) observation.redacted = true;
+            }
           } catch (error) {
-            if (error instanceof AbortedError || error instanceof BudgetExceededError || options.onWorkerError === 'fail') throw error;
+            if (error instanceof AbortedError || error instanceof BudgetExceededError || error instanceof GuardrailError || options.onWorkerError === 'fail') throw error;
             observation.error = errorMessage(error);
           }
         }
@@ -127,7 +186,7 @@ export function supervisor(name: string, options: SupervisorOptions): Step<strin
 export function formatHistory(history: readonly Observation[]): string {
   if (history.length === 0) return '(nothing done yet)';
   return history
-    .map((o) => `#${o.step} ${o.worker}(${JSON.stringify(o.input)}) -> ${o.error !== undefined ? `ERROR: ${o.error}` : JSON.stringify(o.output)}`)
+    .map((o) => `#${o.step} ${o.worker}(${JSON.stringify(o.input)}) -> ${o.error !== undefined ? `ERROR: ${o.error}` : o.vetoed !== undefined ? `VETOED: ${o.vetoed}` : JSON.stringify(o.output)}`)
     .join('\n');
 }
 

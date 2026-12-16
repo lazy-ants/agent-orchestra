@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { AbortedError, ConfigError, HttpError, OrchestraError } from '../src/errors.js';
+import { hasLlmEnv, llmFromEnv, openAICompatible } from '../src/llm/openai.js';
+
+interface Captured {
+  url: string;
+  init: RequestInit;
+}
+
+function fakeFetch(respond: (captured: Captured) => Response | Promise<Response>): { fetch: typeof fetch; seen: Captured[] } {
+  const seen: Captured[] = [];
+  const fn = (async (input: string | URL | Request, init?: RequestInit) => {
+    const captured = { url: String(input), init: init ?? {} };
+    seen.push(captured);
+    return respond(captured);
+  }) as typeof fetch;
+  return { fetch: fn, seen };
+}
+
+const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+const messages = [{ role: 'user' as const, content: 'hello there' }];
+
+describe('openAICompatible', () => {
+  it('posts to /chat/completions with model, messages and auth header', async () => {
+    const { fetch, seen } = fakeFetch(() => ok({ choices: [{ message: { content: 'hi' } }], usage: { prompt_tokens: 7, completion_tokens: 3 } }));
+    const llm = openAICompatible({ baseURL: 'http://host/v1/', model: 'm1', apiKey: 'secret', fetch });
+    const reply = await llm.complete({ messages, maxTokens: 50, temperature: 0.2 });
+
+    assert.equal(seen[0]?.url, 'http://host/v1/chat/completions');
+    const headers = seen[0]?.init.headers as Record<string, string>;
+    assert.equal(headers.authorization, 'Bearer secret');
+    assert.deepEqual(JSON.parse(String(seen[0]?.init.body)), { model: 'm1', messages, max_tokens: 50, temperature: 0.2 });
+    assert.deepEqual(reply, { text: 'hi', usage: { inputTokens: 7, outputTokens: 3 } });
+  });
+
+  it('omits optional fields and the auth header when unset', async () => {
+    const { fetch, seen } = fakeFetch(() => ok({ choices: [{ message: { content: 'x' } }] }));
+    await openAICompatible({ baseURL: 'http://h', model: 'm', fetch }).complete({ messages });
+    assert.deepEqual(Object.keys(JSON.parse(String(seen[0]?.init.body))), ['model', 'messages']);
+    assert.equal((seen[0]?.init.headers as Record<string, string>).authorization, undefined);
+  });
+
+  it('estimates usage when the provider reports none', async () => {
+    const { fetch } = fakeFetch(() => ok({ choices: [{ message: { content: '12345678' } }] }));
+    const reply = await openAICompatible({ baseURL: 'http://h', model: 'm', fetch }).complete({ messages });
+    assert.deepEqual(reply.usage, { inputTokens: 3, outputTokens: 2 });
+  });
+
+  it('forwards custom headers', async () => {
+    const { fetch, seen } = fakeFetch(() => ok({ choices: [{ message: { content: 'x' } }] }));
+    await openAICompatible({ baseURL: 'http://h', model: 'm', headers: { 'x-team': 'a' }, fetch }).complete({ messages });
+    assert.equal((seen[0]?.init.headers as Record<string, string>)['x-team'], 'a');
+  });
+
+  it('turns error statuses into HttpError with the retryable flag', async () => {
+    for (const [status, retryable] of [[429, true], [503, true], [401, false]] as const) {
+      const { fetch } = fakeFetch(() => new Response('nope', { status }));
+      await assert.rejects(
+        openAICompatible({ baseURL: 'http://h', model: 'm', fetch }).complete({ messages }),
+        (e: unknown) => e instanceof HttpError && e.status === status && e.retryable === retryable && /nope/.test(e.message),
+      );
+    }
+  });
+
+  it('never puts the API key into error messages', async () => {
+    const { fetch } = fakeFetch(() => new Response('bad', { status: 500 }));
+    await assert.rejects(
+      openAICompatible({ baseURL: 'http://h', model: 'm', apiKey: 'sk-very-secret', fetch }).complete({ messages }),
+      (e: unknown) => e instanceof Error && !e.message.includes('sk-very-secret'),
+    );
+  });
+
+  it('reports network failures as retryable HttpError(0)', async () => {
+    const { fetch } = fakeFetch(() => {
+      throw new TypeError('fetch failed');
+    });
+    await assert.rejects(
+      openAICompatible({ baseURL: 'http://h', model: 'm', fetch }).complete({ messages }),
+      (e: unknown) => e instanceof HttpError && e.status === 0 && e.retryable,
+    );
+  });
+
+  it('maps an aborted request to AbortedError', async () => {
+    const controller = new AbortController();
+    const { fetch } = fakeFetch(() => {
+      controller.abort();
+      throw new DOMException('aborted', 'AbortError');
+    });
+    await assert.rejects(openAICompatible({ baseURL: 'http://h', model: 'm', fetch }).complete({ messages, signal: controller.signal }), AbortedError);
+  });
+
+  it('rejects malformed bodies', async () => {
+    for (const body of [{}, { choices: [] }, { choices: [{ message: { content: 5 } }] }]) {
+      const { fetch } = fakeFetch(() => ok(body));
+      await assert.rejects(openAICompatible({ baseURL: 'http://h', model: 'm', fetch }).complete({ messages }), OrchestraError);
+    }
+  });
+
+  it('rejects bodies that are not JSON', async () => {
+    const { fetch } = fakeFetch(() => new Response('<html>', { status: 200 }));
+    await assert.rejects(openAICompatible({ baseURL: 'http://h', model: 'm', fetch }).complete({ messages }), /not valid JSON/);
+  });
+});
+
+describe('llmFromEnv', () => {
+  it('lists the missing variables', () => {
+    assert.throws(() => llmFromEnv({}), (e: unknown) => e instanceof ConfigError && /LLM_BASE_URL, LLM_MODEL/.test(e.message));
+    assert.throws(() => llmFromEnv({ LLM_BASE_URL: 'http://h' }), /LLM_MODEL/);
+  });
+
+  it('builds a provider from the environment', () => {
+    const llm = llmFromEnv({ LLM_BASE_URL: 'http://h', LLM_MODEL: 'm' });
+    assert.equal(typeof llm.complete, 'function');
+  });
+
+  it('detects whether a provider is configured', () => {
+    assert.equal(hasLlmEnv({}), false);
+    assert.equal(hasLlmEnv({ LLM_BASE_URL: 'http://h' }), false);
+    assert.equal(hasLlmEnv({ LLM_BASE_URL: 'http://h', LLM_MODEL: 'm' }), true);
+  });
+});

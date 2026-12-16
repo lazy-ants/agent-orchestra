@@ -48,7 +48,7 @@
     "examples": "npm run example:triage && npm run example:research && npm run example:copy && npm run example:refund"
   },
   "devDependencies": {
-    "@types/node": "^20.14.0",
+    "@types/node": "^26.6.12",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"
   }

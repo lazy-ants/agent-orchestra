@@ -5,10 +5,40 @@
   "license": "MIT",
   "author": "Lazy Ants",
   "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lazy-ants/agent-orchestra.git"
+  },
+  "keywords": [
+    "llm",
+    "ai-agents",
+    "orchestration",
+    "multi-agent",
+    "guardrails",
+    "observability",
+    "workflow",
+    "typescript"
+  ],
   "engines": {
     "node": ">=20"
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --import tsx --test test/*.test.ts",
     "example:triage": "tsx examples/support-triage.ts",

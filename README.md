@@ -294,4 +294,4 @@ npm run build
 
 ## License
 
-MIT, Lazy Ants. We help teams take agentic workflows from prototype to production: [lazy-ants.com](https://lazy-ants.com).
+MIT © Lazy Ants

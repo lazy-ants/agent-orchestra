@@ -1,0 +1,16 @@
+# Changelog
+
+## 0.1.0
+
+First release.
+
+- Orchestrators: `sequence` (validation gates), `parallel` and `fanOut` (concurrency limit, per-task timeout,
+  failure policies), `router` with an LLM classifier, `evaluatorOptimizer` with an LLM evaluator, and `supervisor`
+  with step, token and time budgets.
+- Guardrails for the supervisor: `beforeDelegate`, `afterWorker` and `beforeFinish` hooks that can allow, veto or
+  redact, plus `denyPatterns`, `redactPatterns`, `maxLength` and `chain` helpers.
+- Structured traces (`createTracer`, `formatTrace`, `summarizeTrace`), retry with exponential backoff and jitter,
+  budget accounting and `AbortSignal` support throughout.
+- Providers: a scripted and rule-based `MockLLM`, and an OpenAI-compatible HTTP adapter configured through
+  `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY`.
+- Four runnable examples and an offline test suite.

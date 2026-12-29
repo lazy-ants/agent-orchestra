@@ -192,6 +192,11 @@ describe('gates', () => {
     assert.match(String(gates.matches(/^\d+$/, 'digits only')('a1')), /digits only/);
   });
 
+  it('matches works repeatedly with global patterns', () => {
+    const gate = gates.matches(/ok/g);
+    assert.deepEqual([gate('ok'), gate('ok'), gate('ok')], [true, true, true]);
+  });
+
   it('all returns the first rejection', async () => {
     const check = gates.all<string>(gates.nonEmpty, gates.maxChars(2), gates.matches(/a/));
     assert.equal(await check('ab'), true);

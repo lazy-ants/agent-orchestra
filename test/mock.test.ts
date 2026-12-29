@@ -52,6 +52,10 @@ describe('MockLLM.withRules', () => {
     ]);
 
   it('matches a regular expression', async () => assert.equal((await llm().complete(ask('I want a REFUND'))).text, 'billing'));
+  it('matches repeatedly with a global pattern', async () => {
+    const global = MockLLM.withRules([{ when: /refund/g, reply: 'billing' }], 'other');
+    for (let i = 0; i < 3; i++) assert.equal((await global.complete(ask('refund'))).text, 'billing');
+  });
   it('matches a substring', async () => assert.equal((await llm().complete(ask('app crash'))).text, 'bug'));
   it('matches a predicate', async () => assert.equal((await llm().complete(ask('x'.repeat(30)))).text, 'long'));
 

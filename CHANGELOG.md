@@ -6,6 +6,8 @@
   scored worse, it used to pair the best attempt with the critique of the worse one.
 - JSON answers of a model keep code fences inside their text values; a fenced answer used to lose them. Braces in
   the prose before the JSON no longer make the answer unreadable.
+- `gates.matches` and `MockLLM` rules give the same answer on every call when the pattern has the `g` or `y` flag;
+  every second match used to fail.
 
 ## 0.1.0
 

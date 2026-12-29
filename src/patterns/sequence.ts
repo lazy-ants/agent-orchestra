@@ -51,8 +51,10 @@ export const gates = {
       output.length <= limit ? true : `output has ${output.length} characters, the limit is ${limit}`,
   matches:
     (pattern: RegExp, description = String(pattern)) =>
-    (output: string): true | string =>
-      pattern.test(output) ? true : `output does not match ${description}`,
+    (output: string): true | string => {
+      pattern.lastIndex = 0; // a pattern with the `g` or `y` flag remembers where it stopped
+      return pattern.test(output) ? true : `output does not match ${description}`;
+    },
   /** Combines gates; the first rejection wins. */
   all:
     <O>(...checks: Array<Gate<O>>): Gate<O> =>

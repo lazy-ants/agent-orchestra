@@ -25,7 +25,10 @@ function promptOf(request: LLMRequest): string {
 function matches(rule: MockRule, request: LLMRequest): boolean {
   const prompt = promptOf(request);
   if (typeof rule.when === 'string') return prompt.includes(rule.when);
-  if (rule.when instanceof RegExp) return rule.when.test(prompt);
+  if (rule.when instanceof RegExp) {
+    rule.when.lastIndex = 0; // a pattern with the `g` or `y` flag remembers where it stopped
+    return rule.when.test(prompt);
+  }
   return rule.when(prompt, request);
 }
 

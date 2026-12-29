@@ -126,6 +126,15 @@ describe('parallel', () => {
     );
   });
 
+  it('does not wait for a task that ignores the signal', async () => {
+    const stuck: Step<string, string> = () => new Promise(() => undefined);
+    await assert.rejects(parallel('p', { stuck, bad: failing('boom', 5) })('in', ctx()), (e: unknown) => e instanceof FanOutError && /task "bad" failed: boom/.test(e.message));
+
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 5);
+    await assert.rejects(parallel('p', { stuck })('in', createContext({ llm: MockLLM.scripted([]), signal: controller.signal })), AbortedError);
+  });
+
   it('refuses to start when already aborted', async () => {
     const controller = new AbortController();
     controller.abort();

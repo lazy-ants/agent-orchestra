@@ -10,6 +10,8 @@
   every second match used to fail.
 - `openAICompatible`: a connection lost while the answer is being read is a retryable `HttpError`, and a cancelled
   request is an `AbortedError`. Both used to be reported as invalid JSON, so they were not retried.
+- `parallel` and `fanOut` reject right after a failure or a cancellation, as documented, even when another task
+  ignores the `AbortSignal`. Without `timeoutMs` they used to wait for that task.
 
 ## 0.1.0
 

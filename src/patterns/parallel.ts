@@ -1,4 +1,4 @@
-import { abortReason, linkSignals, throwIfAborted, withTimeout } from '../abort.js';
+import { abortReason, linkSignals, raceAbort, throwIfAborted, withTimeout } from '../abort.js';
 import type { Context, Step } from '../context.js';
 import { AbortedError, FanOutError, toError } from '../errors.js';
 
@@ -74,7 +74,7 @@ async function runPool<I, O>(name: string, entries: Array<Entry<I, O>>, options:
     try {
       const output =
         options.timeoutMs === undefined
-          ? await execute(link.signal)
+          ? await raceAbort(link.signal, execute(link.signal))
           : await withTimeout(options.timeoutMs, link.signal, execute, entry.key);
       results.set(entry.key, output);
     } catch (raw) {

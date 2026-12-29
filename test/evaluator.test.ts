@@ -154,6 +154,12 @@ describe('parseJsonObject', () => {
   it('finds JSON inside prose', () => assert.deepEqual(parseJsonObject('Sure! Here you go: {"a":{"b":2}} Hope it helps.'), { a: { b: 2 } }));
   it('is not confused by braces inside strings', () => assert.deepEqual(parseJsonObject('x {"a":"}{"} y'), { a: '}{' }));
   it('handles escaped quotes', () => assert.deepEqual(parseJsonObject('{"a":"say \\"hi\\" {"}'), { a: 'say "hi" {' }));
+  it('skips braces in the prose before the JSON', () => assert.deepEqual(parseJsonObject('Filled in {name}: {"a":1}'), { a: 1 }));
+  it('keeps code fences that are part of a value', () => {
+    const value = { output: 'Run:\n```json\n{"x":1}\n```\ndone' };
+    assert.deepEqual(parseJsonObject(`\`\`\`json\n${JSON.stringify(value)}\n\`\`\``), value);
+  });
+  it('does not mistake a nested object for the answer', () => assert.throws(() => parseJsonObject('{"a":{"b":1},}'), OrchestraError));
   it('rejects arrays and scalars', () => {
     assert.throws(() => parseJsonObject('[1,2]'), OrchestraError);
     assert.throws(() => parseJsonObject('42'), OrchestraError);

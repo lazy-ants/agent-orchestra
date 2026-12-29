@@ -1,8 +1,7 @@
 import { OrchestraError } from './errors.js';
 
-function findBalancedObject(text: string): string | undefined {
-  const start = text.indexOf('{');
-  if (start === -1) return undefined;
+/** The end (exclusive) of the braces that open at `start`, or -1 when they never close. */
+function endOfBalanced(text: string, start: number): number {
   let depth = 0;
   let inString = false;
   let escaped = false;
@@ -16,19 +15,28 @@ function findBalancedObject(text: string): string | undefined {
     }
     if (char === '"') inString = true;
     else if (char === '{') depth++;
-    else if (char === '}' && --depth === 0) return text.slice(start, i + 1);
+    else if (char === '}' && --depth === 0) return i + 1;
   }
-  return undefined;
+  return -1;
+}
+
+/** Every outermost `{...}` in the text, in order. */
+function* balancedObjects(text: string): Generator<string> {
+  let start = text.indexOf('{');
+  while (start !== -1) {
+    const end = endOfBalanced(text, start);
+    if (end === -1) return;
+    yield text.slice(start, end);
+    start = text.indexOf('{', end);
+  }
 }
 
 /**
  * Extracts the first JSON object from a model answer. Accepts bare JSON, JSON inside a code fence,
- * and JSON surrounded by prose. Throws an `OrchestraError` when there is none.
+ * and JSON surrounded by prose, even when the prose has braces of its own. Throws an `OrchestraError` when there is none.
  */
 export function parseJsonObject(text: string): Record<string, unknown> {
-  const candidates = [text.trim(), text.replace(/```(?:json)?/gi, '').trim(), findBalancedObject(text)];
-  for (const candidate of candidates) {
-    if (!candidate) continue;
+  for (const candidate of balancedObjects(text)) {
     try {
       const value: unknown = JSON.parse(candidate);
       if (typeof value === 'object' && value !== null && !Array.isArray(value)) return value as Record<string, unknown>;

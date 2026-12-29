@@ -4,6 +4,8 @@
 
 - `evaluatorOptimizer` hands the generator the critique of the attempt it is asked to improve. After a round that
   scored worse, it used to pair the best attempt with the critique of the worse one.
+- JSON answers of a model keep code fences inside their text values; a fenced answer used to lose them. Braces in
+  the prose before the JSON no longer make the answer unreadable.
 
 ## 0.1.0
 

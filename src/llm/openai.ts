@@ -59,7 +59,9 @@ export function openAICompatible(options: OpenAICompatibleOptions): LLM {
       try {
         parsed = (await response.json()) as ChatCompletionBody;
       } catch (error) {
-        throw new OrchestraError('provider returned a body that is not valid JSON', { cause: error });
+        if (request.signal?.aborted) throw abortReason(request.signal);
+        if (error instanceof SyntaxError) throw new OrchestraError('provider returned a body that is not valid JSON', { cause: error });
+        throw new HttpError(0, `reading the response of ${url} failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
       }
       const content = parsed.choices?.[0]?.message?.content;
       if (typeof content !== 'string') throw new OrchestraError('provider response has no choices[0].message.content');

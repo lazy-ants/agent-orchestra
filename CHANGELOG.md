@@ -8,6 +8,8 @@
   the prose before the JSON no longer make the answer unreadable.
 - `gates.matches` and `MockLLM` rules give the same answer on every call when the pattern has the `g` or `y` flag;
   every second match used to fail.
+- `openAICompatible`: a connection lost while the answer is being read is a retryable `HttpError`, and a cancelled
+  request is an `AbortedError`. Both used to be reported as invalid JSON, so they were not retried.
 
 ## 0.1.0
 

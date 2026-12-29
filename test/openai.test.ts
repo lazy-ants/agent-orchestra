@@ -90,6 +90,38 @@ describe('openAICompatible', () => {
     await assert.rejects(openAICompatible({ baseURL: 'http://h', model: 'm', fetch }).complete({ messages, signal: controller.signal }), AbortedError);
   });
 
+  it('reports a connection lost in the middle of the body as retryable', async () => {
+    const { fetch } = fakeFetch(() => {
+      const body = new ReadableStream<Uint8Array>({
+        start(stream) {
+          stream.enqueue(new TextEncoder().encode('{"choices":['));
+        },
+        pull(stream) {
+          stream.error(new TypeError('terminated'));
+        },
+      });
+      return new Response(body, { status: 200 });
+    });
+    await assert.rejects(
+      openAICompatible({ baseURL: 'http://h', model: 'm', fetch }).complete({ messages }),
+      (e: unknown) => e instanceof HttpError && e.status === 0 && e.retryable && /terminated/.test(e.message),
+    );
+  });
+
+  it('maps an abort in the middle of the body to AbortedError', async () => {
+    const controller = new AbortController();
+    const { fetch } = fakeFetch(() => {
+      const body = new ReadableStream<Uint8Array>({
+        pull(stream) {
+          controller.abort();
+          stream.error(controller.signal.reason);
+        },
+      });
+      return new Response(body, { status: 200 });
+    });
+    await assert.rejects(openAICompatible({ baseURL: 'http://h', model: 'm', fetch }).complete({ messages, signal: controller.signal }), AbortedError);
+  });
+
   it('rejects malformed bodies', async () => {
     for (const body of [{}, { choices: [] }, { choices: [{ message: { content: 5 } }] }]) {
       const { fetch } = fakeFetch(() => ok(body));

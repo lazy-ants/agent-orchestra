@@ -53,6 +53,12 @@ describe('evaluatorOptimizer', () => {
     assert.equal(s.seen[2]?.previous, 'a');
   });
 
+  it('hands over the critique of the best candidate, not of a worse later one', async () => {
+    const s = scripted(['a', 'b', 'c'], [0.7, 0.3, 0.5], ['a is too long', 'b is off topic']);
+    await evaluatorOptimizer('opt', { ...s.options, maxRounds: 3 })('t', ctx());
+    assert.deepEqual(s.seen[2], { task: 't', round: 3, previous: 'a', feedback: 'a is too long' });
+  });
+
   it('prefers the later candidate on equal scores', async () => {
     const s = scripted(['a', 'b'], [0.5, 0.5]);
     const result = await evaluatorOptimizer('opt', { ...s.options, maxRounds: 2 })('t', ctx());

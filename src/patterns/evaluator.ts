@@ -67,8 +67,7 @@ export function evaluatorOptimizer(name: string, options: EvaluatorOptimizerOpti
 
       for (let round = 1; round <= maxRounds; round++) {
         throwIfAborted(ctx.signal);
-        const last = rounds.at(-1);
-        const input: GenerateInput = { task, round, ...(best ? { previous: best.candidate, feedback: last?.evaluation.feedback ?? best.evaluation.feedback } : {}) };
+        const input: GenerateInput = { task, round, ...(best ? { previous: best.candidate, feedback: best.evaluation.feedback } : {}) };
         const candidate = await ctx.tracer.span('step', `${name}/generate`, () => options.generate(input, ctx), { round });
         const evaluation = validate(await ctx.tracer.span('step', `${name}/evaluate`, () => options.evaluate({ task, candidate, round }, ctx), { round }));
         const current: Round = { round, candidate, evaluation };

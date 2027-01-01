@@ -20,6 +20,8 @@ export interface LLMRequest {
 export interface LLMResponse {
   text: string;
   usage: Usage;
+  /** The model stopped at a token limit, so `text` is incomplete. */
+  truncated?: boolean;
 }
 
 /** The only thing the orchestrators need from a model provider. */

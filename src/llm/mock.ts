@@ -5,6 +5,8 @@ import { estimateTokens, type LLM, type LLMRequest, type LLMResponse, type Usage
 export interface MockResponse {
   text: string;
   usage?: Partial<Usage>;
+  /** Simulates an answer that was cut at the token limit. */
+  truncated?: boolean;
   /** Simulated latency. It is cancelled by the request's abort signal. */
   delayMs?: number;
 }
@@ -78,6 +80,7 @@ export class MockLLM implements LLM {
         inputTokens: response.usage?.inputTokens ?? estimateTokens(promptOf(request)),
         outputTokens: response.usage?.outputTokens ?? estimateTokens(response.text),
       },
+      ...(response.truncated ? { truncated: true } : {}),
     };
   }
 

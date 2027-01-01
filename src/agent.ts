@@ -41,7 +41,7 @@ export function agent<I = string>(name: string, options: AgentOptions<I> = {}): 
                 options.retry && options.retry.onRetry?.(info);
               },
             });
-      span.set({ inputTokens: response.usage.inputTokens, outputTokens: response.usage.outputTokens });
+      span.set({ inputTokens: response.usage.inputTokens, outputTokens: response.usage.outputTokens, ...(response.truncated ? { truncated: true } : {}) });
       return response.text;
     });
 }

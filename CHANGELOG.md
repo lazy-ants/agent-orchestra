@@ -17,6 +17,7 @@
 - `maxMs: Infinity` and `timeoutMs: Infinity` mean no limit. They used to end the run after one millisecond.
 - Retries wait as long as the provider asks in `Retry-After`, up to `maxDelayMs`. The header was ignored, so a rate
   limited `agent` used up its two retries in about half a second. `HttpError` has the value in `retryAfterMs`.
+- The trace marks an answer that was cut at the token limit with `truncated=true`, and `LLMResponse` has the same flag.
 
 ## 0.1.0
 

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { agent } from '../src/agent.js';
+import { createContext } from '../src/context.js';
 import { AbortedError, ConfigError, HttpError, OrchestraError } from '../src/errors.js';
 import { hasLlmEnv, llmFromEnv, openAICompatible } from '../src/llm/openai.js';
+import { MockLLM } from '../src/llm/mock.js';
+import { createTracer } from '../src/trace.js';
 
 interface Captured {
   url: string;
@@ -170,5 +174,24 @@ describe('Retry-After', () => {
 
   it('is left out when it is missing or unreadable', async () => {
     for (const value of [undefined, '', 'soon']) assert.equal(await retryAfterOf(value), undefined);
+  });
+});
+
+describe('an answer cut at the token limit', () => {
+  it('is marked in the response and in the trace', async () => {
+    for (const [finish_reason, truncated] of [['length', true], ['stop', undefined], [undefined, undefined]] as const) {
+      const { fetch } = fakeFetch(() => ok({ choices: [{ message: { content: 'cut te' }, finish_reason }] }));
+      const llm = openAICompatible({ baseURL: 'http://h', model: 'm', fetch });
+      assert.equal((await llm.complete({ messages })).truncated, truncated);
+
+      const tracer = createTracer();
+      assert.equal(await agent('write')('x', createContext({ llm, tracer })), 'cut te');
+      assert.equal(tracer.events.at(-1)?.data?.truncated, truncated);
+    }
+  });
+
+  it('can be simulated with MockLLM', async () => {
+    assert.equal((await MockLLM.scripted([{ text: 'x', truncated: true }]).complete({ messages })).truncated, true);
+    assert.equal((await MockLLM.scripted(['x']).complete({ messages })).truncated, undefined);
   });
 });

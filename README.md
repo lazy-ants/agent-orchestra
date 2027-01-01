@@ -209,7 +209,7 @@ JSON; a rule-based planner works too and is often the better choice for stable p
 
 | Concern | What you get |
 |---|---|
-| **Traces** | `createTracer()` records nested spans and events (`step`, `llm`, `retry`, `gate`, `guardrail`, `budget`). `formatTrace` prints a tree, `summarizeTrace` totals calls, tokens, retries and guardrail actions, `onEvent` forwards events to your logger. |
+| **Traces** | `createTracer()` records nested spans and events (`step`, `llm`, `retry`, `gate`, `guardrail`, `budget`). `formatTrace` prints a tree, `summarizeTrace` totals calls, tokens, retries and guardrail actions, `onEvent` forwards events to your logger. An answer cut at the token limit is marked `truncated=true`. |
 | **Retries** | `agent` retries transient provider errors (429, 5xx, network, timeouts) with exponential backoff and jitter, and waits as long as a `Retry-After` header asks, up to `maxDelayMs` (10 s by default). Client errors and cancellations are never retried. |
 | **Budgets** | `Budget` and `meter(llm, budget)` count tokens, steps and time. The supervisor applies them for you. |
 | **Cancellation** | Pass an `AbortSignal` in the context. It reaches the model call, retries, parallel tasks and sleeps; `parallel` cancels siblings after a failure. |

@@ -13,7 +13,7 @@ export interface OpenAICompatibleOptions {
 }
 
 interface ChatCompletionBody {
-  choices?: Array<{ message?: { content?: unknown } }>;
+  choices?: Array<{ message?: { content?: unknown }; finish_reason?: unknown }>;
   usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
 }
 
@@ -82,6 +82,7 @@ export function openAICompatible(options: OpenAICompatibleOptions): LLM {
           inputTokens: numberOr(parsed.usage?.prompt_tokens, estimateTokens(promptText)),
           outputTokens: numberOr(parsed.usage?.completion_tokens, estimateTokens(content)),
         },
+        ...(parsed.choices?.[0]?.finish_reason === 'length' ? { truncated: true } : {}),
       };
     },
   };

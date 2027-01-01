@@ -1,6 +1,6 @@
 {
   "name": "@lazy-ants/agent-orchestra",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Composable orchestration patterns for LLM agents: sequence, parallel, router, evaluator-optimizer and supervisor",
   "license": "MIT",
   "author": "Lazy Ants",

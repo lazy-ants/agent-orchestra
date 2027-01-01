@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - `evaluatorOptimizer` hands the generator the critique of the attempt it is asked to improve. After a round that
   scored worse, it used to pair the best attempt with the critique of the worse one.

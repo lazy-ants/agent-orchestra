@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { abortReason, linkSignals, raceAbort, sleep, throwIfAborted, withTimeout } from '../src/abort.js';
+import { abortReason, linkSignals, raceAbort, sleep, startTimer, throwIfAborted, withTimeout } from '../src/abort.js';
 import { AbortedError, BudgetExceededError, HttpError, TimeoutError, toError } from '../src/errors.js';
 
 describe('errors', () => {
@@ -169,5 +169,19 @@ describe('sleep', () => {
     const controller = new AbortController();
     controller.abort();
     await assert.rejects(sleep(1_000, controller.signal), AbortedError);
+  });
+});
+
+describe('limits longer than a timer supports', () => {
+  it('do not expire at once', async () => {
+    for (const ms of [Infinity, 2 ** 31]) assert.equal(await withTimeout(ms, undefined, async () => (await sleep(20), 'done')), 'done');
+  });
+
+  it('a timer expires, and a cancelled one does not', async () => {
+    const expired: string[] = [];
+    startTimer(5, () => expired.push('kept'));
+    startTimer(5, () => expired.push('cancelled'))();
+    await sleep(30);
+    assert.deepEqual(expired, ['kept']);
   });
 });

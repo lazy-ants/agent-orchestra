@@ -19,6 +19,13 @@ const finish = (output: string): Decision => ({ action: 'finish', output });
 const echo: Worker = { description: 'echoes', run: async (input) => `echo:${input}` };
 
 describe('supervisor', () => {
+  it('runs without a time limit when maxMs is Infinity', async () => {
+    const slow: Worker = { description: 'slow', run: async () => (await sleep(20), 'late') };
+    const result = await supervisor('s', { workers: { slow }, planner: playback([delegate('slow'), finish('done')]), limits: { maxMs: Infinity } })('t', ctx());
+    assert.equal(result.status, 'finished');
+    assert.equal(result.history[0]?.output, 'late');
+  });
+
   it('finishes immediately when the planner has the answer', async () => {
     const result = await supervisor('s', { workers: {}, planner: playback([finish('done')]) })('task', ctx());
     assert.equal(result.status, 'finished');

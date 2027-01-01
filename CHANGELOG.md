@@ -14,6 +14,7 @@
   ignores the `AbortSignal`. Without `timeoutMs` they used to wait for that task.
 - `llmClassifier` understands labels in any script and labels with symbols. With the labels `C` and `C++` the answer
   "C++" went to `C`; a Cyrillic label was found inside a longer word, or not at all when it contained another label.
+- `maxMs: Infinity` and `timeoutMs: Infinity` mean no limit. They used to end the run after one millisecond.
 
 ## 0.1.0
 

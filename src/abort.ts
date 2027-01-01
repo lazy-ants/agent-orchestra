@@ -68,6 +68,16 @@ export function raceAbort<T>(signal: AbortSignal, promise: Promise<T>): Promise<
   });
 }
 
+/** The longest delay a Node.js timer supports; a longer one fires at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/** Calls `onExpire` after `ms`. A limit beyond 24 days, such as `Infinity`, sets no timer. Returns a function that cancels it. */
+export function startTimer(ms: number, onExpire: () => void): () => void {
+  if (ms > MAX_TIMER_MS) return () => undefined;
+  const timer = setTimeout(onExpire, ms);
+  return () => clearTimeout(timer);
+}
+
 /** Runs `fn` with a signal that aborts on timeout or when the parent signal aborts. */
 export async function withTimeout<T>(
   ms: number,
@@ -77,11 +87,11 @@ export async function withTimeout<T>(
 ): Promise<T> {
   throwIfAborted(parent);
   const link = linkSignals(parent);
-  const timer = setTimeout(() => link.abort(new TimeoutError(ms, label)), ms);
+  const cancelTimer = startTimer(ms, () => link.abort(new TimeoutError(ms, label)));
   try {
     return await raceAbort(link.signal, (async () => fn(link.signal))());
   } finally {
-    clearTimeout(timer);
+    cancelTimer();
     link.dispose();
   }
 }

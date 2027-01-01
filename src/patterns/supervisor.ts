@@ -1,5 +1,5 @@
 import { agent } from '../agent.js';
-import { linkSignals, raceAbort, throwIfAborted } from '../abort.js';
+import { linkSignals, raceAbort, startTimer, throwIfAborted } from '../abort.js';
 import { Budget, meter, type BudgetLimits, type BudgetSnapshot } from '../budget.js';
 import type { Context, Step } from '../context.js';
 import { AbortedError, BudgetExceededError, errorMessage, GuardrailError, OrchestraError, toError, type BudgetKind } from '../errors.js';
@@ -73,10 +73,8 @@ export function supervisor(name: string, options: SupervisorOptions): Step<strin
       const link = linkSignals(ctx.signal);
       const inner: Context = { ...ctx, llm: meter(ctx.llm, budget, ctx.tracer), signal: link.signal };
       const history: Observation[] = [];
-      const timer =
-        limits.maxMs === undefined
-          ? undefined
-          : setTimeout(() => link.abort(new BudgetExceededError('time', limits.maxMs as number, limits.maxMs as number)), limits.maxMs);
+      const { maxMs = Infinity } = limits;
+      const cancelTimer = startTimer(maxMs, () => link.abort(new BudgetExceededError('time', maxMs, maxMs)));
 
       const result = (status: SupervisorResult['status'], extra: Partial<SupervisorResult> = {}): SupervisorResult => ({
         status,
@@ -176,7 +174,7 @@ export function supervisor(name: string, options: SupervisorOptions): Step<strin
         }
         throw toError(error);
       } finally {
-        if (timer) clearTimeout(timer);
+        cancelTimer();
         link.dispose();
       }
     });

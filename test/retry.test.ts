@@ -164,3 +164,27 @@ describe('retry', () => {
     assert.equal(calls, 1);
   });
 });
+
+describe('retry with Retry-After', () => {
+  const delaysFor = async (retryAfterMs: number | undefined, maxDelayMs?: number) => {
+    const waited: number[] = [];
+    await retry(
+      async (attempt) => {
+        if (attempt === 1) throw new HttpError(429, 'slow down', { retryAfterMs });
+      },
+      { jitter: 'none', baseDelayMs: 100, ...(maxDelayMs === undefined ? {} : { maxDelayMs }), sleep: async (ms) => void waited.push(ms) },
+    );
+    return waited;
+  };
+
+  it('waits at least as long as the provider asks', async () => {
+    assert.deepEqual(await delaysFor(3_000), [3_100]);
+    assert.deepEqual(await delaysFor(0), [100]);
+    assert.deepEqual(await delaysFor(undefined), [100]);
+  });
+
+  it('never waits longer than maxDelayMs', async () => {
+    assert.deepEqual(await delaysFor(3_600_000), [10_000]);
+    assert.deepEqual(await delaysFor(3_000, 500), [500]);
+  });
+});

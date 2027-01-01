@@ -152,3 +152,23 @@ describe('llmFromEnv', () => {
     assert.equal(hasLlmEnv({ LLM_BASE_URL: 'http://h', LLM_MODEL: 'm' }), true);
   });
 });
+
+describe('Retry-After', () => {
+  const retryAfterOf = async (value?: string) => {
+    const { fetch } = fakeFetch(() => new Response('slow down', { status: 429, headers: value === undefined ? {} : { 'retry-after': value } }));
+    const error: unknown = await openAICompatible({ baseURL: 'http://h', model: 'm', fetch }).complete({ messages }).catch((e: unknown) => e);
+    assert.ok(error instanceof HttpError);
+    return error.retryAfterMs;
+  };
+
+  it('is read as seconds or as a date', async () => {
+    assert.equal(await retryAfterOf('2'), 2_000);
+    const fromDate = await retryAfterOf(new Date(Date.now() + 60_000).toUTCString());
+    assert.ok(fromDate !== undefined && fromDate > 55_000 && fromDate <= 60_000, String(fromDate));
+    assert.equal(await retryAfterOf(new Date(0).toUTCString()), 0);
+  });
+
+  it('is left out when it is missing or unreadable', async () => {
+    for (const value of [undefined, '', 'soon']) assert.equal(await retryAfterOf(value), undefined);
+  });
+});

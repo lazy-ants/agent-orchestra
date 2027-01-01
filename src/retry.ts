@@ -1,6 +1,8 @@
 import { sleep as abortableSleep, throwIfAborted } from './abort.js';
 import { AbortedError, BudgetExceededError, GuardrailError, HttpError, TimeoutError } from './errors.js';
 
+const DEFAULT_MAX_DELAY_MS = 10_000;
+
 export interface RetryInfo {
   /** The attempt that just failed, starting at 1. */
   attempt: number;
@@ -13,7 +15,7 @@ export interface RetryOptions {
   retries?: number;
   /** Delay before the first retry. Default 200 ms. */
   baseDelayMs?: number;
-  /** Upper bound for a single delay. Default 10 000 ms. */
+  /** Upper bound for a single delay, also when the provider asks for a longer one. Default 10 000 ms. */
   maxDelayMs?: number;
   /** Growth factor per attempt. Default 2. */
   factor?: number;
@@ -43,7 +45,7 @@ export function computeDelay(
   options: Pick<RetryOptions, 'baseDelayMs' | 'maxDelayMs' | 'factor' | 'jitter' | 'random'> = {},
 ): number {
   const base = options.baseDelayMs ?? 200;
-  const max = options.maxDelayMs ?? 10_000;
+  const max = options.maxDelayMs ?? DEFAULT_MAX_DELAY_MS;
   const factor = options.factor ?? 2;
   const capped = Math.min(max, base * factor ** (attempt - 1));
   const random = options.random ?? Math.random;
@@ -67,7 +69,10 @@ export async function retry<T>(fn: (attempt: number) => Promise<T>, options: Ret
       return await fn(attempt);
     } catch (error) {
       if (attempt > retries || !shouldRetry(error, attempt)) throw error;
-      const delayMs = computeDelay(attempt, options);
+      const backoff = computeDelay(attempt, options);
+      const asked = error instanceof HttpError ? error.retryAfterMs : undefined;
+      // The backoff is added so that parallel tasks do not all return at the same moment.
+      const delayMs = asked === undefined ? backoff : Math.min(asked + backoff, options.maxDelayMs ?? DEFAULT_MAX_DELAY_MS);
       options.onRetry?.({ attempt, delayMs, error });
       await sleep(delayMs, options.signal);
     }

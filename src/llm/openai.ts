@@ -21,6 +21,13 @@ function numberOr(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
+/** Reads `Retry-After`, which is a number of seconds or an HTTP date. */
+function parseRetryAfter(value: string | null): number | undefined {
+  if (!value?.trim()) return undefined;
+  const ms = /^\s*\d+(\.\d+)?\s*$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+  return Number.isFinite(ms) ? Math.max(0, ms) : undefined;
+}
+
 /** An adapter for any server that speaks the widely used `/chat/completions` JSON protocol. */
 export function openAICompatible(options: OpenAICompatibleOptions): LLM {
   const doFetch = options.fetch ?? globalThis.fetch;
@@ -52,7 +59,9 @@ export function openAICompatible(options: OpenAICompatibleOptions): LLM {
 
       if (!response.ok) {
         const detail = (await response.text().catch(() => '')).slice(0, 200);
-        throw new HttpError(response.status, `provider answered ${response.status}${detail ? `: ${detail}` : ''}`);
+        throw new HttpError(response.status, `provider answered ${response.status}${detail ? `: ${detail}` : ''}`, {
+          retryAfterMs: parseRetryAfter(response.headers.get('retry-after')),
+        });
       }
 
       let parsed: ChatCompletionBody;

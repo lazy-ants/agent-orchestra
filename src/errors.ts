@@ -61,9 +61,12 @@ export class FanOutError extends OrchestraError {
 export class HttpError extends OrchestraError {
   readonly status: number;
   readonly retryable: boolean;
-  constructor(status: number, message: string, options?: { cause?: unknown }) {
-    super(message, options);
+  /** How long the provider asked to wait, from its `Retry-After` header. */
+  readonly retryAfterMs?: number;
+  constructor(status: number, message: string, options: { cause?: unknown; retryAfterMs?: number | undefined } = {}) {
+    super(message, 'cause' in options ? { cause: options.cause } : undefined);
     this.status = status;
+    if (options.retryAfterMs !== undefined) this.retryAfterMs = options.retryAfterMs;
     this.retryable = status === 0 || status === 408 || status === 429 || status >= 500;
   }
 }

@@ -15,6 +15,8 @@
 - `llmClassifier` understands labels in any script and labels with symbols. With the labels `C` and `C++` the answer
   "C++" went to `C`; a Cyrillic label was found inside a longer word, or not at all when it contained another label.
 - `maxMs: Infinity` and `timeoutMs: Infinity` mean no limit. They used to end the run after one millisecond.
+- Retries wait as long as the provider asks in `Retry-After`, up to `maxDelayMs`. The header was ignored, so a rate
+  limited `agent` used up its two retries in about half a second. `HttpError` has the value in `retryAfterMs`.
 
 ## 0.1.0
 

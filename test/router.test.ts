@@ -132,3 +132,24 @@ describe('llmClassifier', () => {
     await assert.rejects(llmClassifier(['a'])('x', createContext({ llm: MockLLM.scripted(['a']), signal: controller.signal })), AbortedError);
   });
 });
+
+describe('pickLabel with symbols, other scripts and overlapping labels', () => {
+  it('does not take C++ for C', () => {
+    const labels = ['C', 'C++'];
+    for (const answer of ['C++', 'c++.', '**C++**', 'The answer is C++.']) assert.equal(pickLabel(answer, labels), 'C++', answer);
+    assert.equal(pickLabel('C.', labels), 'C');
+  });
+
+  it('matches whole words in any script', () => {
+    assert.equal(pickLabel('невозврат', ['возврат', 'невозврат']), 'невозврат');
+    assert.equal(pickLabel('Ответ: «Счёт».', ['счёт', 'другое']), 'счёт');
+    assert.equal(pickLabel('расчёт', ['счёт', 'другое']), 'расчёт');
+    assert.equal(pickLabel('Über', ['über', 'unter']), 'über');
+  });
+
+  it('prefers the longer label when one contains the other, and stays undecided between two', () => {
+    const labels = ['bug', 'bug report', 'sales'];
+    assert.equal(pickLabel('This is a bug report', labels), 'bug report');
+    assert.equal(pickLabel('bug or sales', labels), 'bug or sales');
+  });
+});

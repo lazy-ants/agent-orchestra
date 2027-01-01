@@ -35,12 +35,23 @@ export interface LlmClassifierOptions<I> extends Omit<AgentOptions<I>, 'system'>
   instruction?: string;
 }
 
+const EDGE_PUNCTUATION = /^[\s"'`*.,:;!?()[\]{}<>«»“”‘’]+|[\s"'`*.,:;!?()[\]{}<>«»“”‘’]+$/g;
+
 /** Normalises a free-text model answer to one of the labels, or returns it lower-cased if none is found. */
 export function pickLabel(answer: string, labels: readonly string[]): string {
-  const cleaned = answer.trim().toLowerCase().replace(/^[^a-z0-9_-]+|[^a-z0-9_-]+$/g, '');
-  const exact = labels.find((label) => label.toLowerCase() === cleaned);
-  if (exact) return exact;
-  const found = labels.filter((label) => new RegExp(`(^|[^a-z0-9_-])${escapeRegExp(label.toLowerCase())}($|[^a-z0-9_-])`).test(answer.toLowerCase()));
+  const text = answer.trim().toLowerCase();
+  const cleaned = text.replace(EDGE_PUNCTUATION, '');
+  const exact = labels.find((label) => label.toLowerCase() === text) ?? labels.find((label) => label.toLowerCase() === cleaned);
+  if (exact !== undefined) return exact;
+
+  // Longer labels go first and are cut out, so that "bug report" is not taken for "bug" as well.
+  let rest = text;
+  const found: string[] = [];
+  for (const label of [...labels].sort((a, b) => b.length - a.length)) {
+    const without = rest.replace(new RegExp(`(?<![\\p{L}\\p{N}_-])${escapeRegExp(label.toLowerCase())}(?![\\p{L}\\p{N}_-])`, 'gu'), '\n');
+    if (without !== rest) found.push(label);
+    rest = without;
+  }
   return found.length === 1 ? (found[0] as string) : cleaned;
 }
 
